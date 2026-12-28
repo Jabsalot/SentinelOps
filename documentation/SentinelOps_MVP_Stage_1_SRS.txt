@@ -1,0 +1,845 @@
+SENTINELOPS MVP SOFTWARE REQUIREMENTS SPECIFICATION AND TECHNICAL
+ARCHITECTURE Stage 1 - System Design Version: 0.1 Date: 2026-12-28
+Status: Initial MVP design baseline
+
+1.  PURPOSE
+
+SentinelOps is a small security automation platform intended to
+demonstrate practical backend engineering and cloud security skills.
+
+The MVP combines two capabilities:
+
+1.  Threat intelligence and log enrichment: Accept security events,
+    extract indicators of compromise (IOCs), query an external threat
+    intelligence provider, enrich the events, assign a transparent risk
+    score, and make the results available through an API and
+    command-line interface.
+
+2.  AWS cloud security posture scanning: Inspect selected AWS resources
+    using read-only access, evaluate their configurations against a
+    small set of security checks, and create actionable findings with
+    evidence and remediation guidance.
+
+The components share common data models and persistence. They are
+initially delivered as a modular monolith rather than a distributed
+microservice system.
+
+This document defines the first release’s scope, requirements,
+architecture, data model, API surface, security boundaries, and
+acceptance criteria. It is a design baseline; it does not claim that any
+feature has already been implemented.
+
+2.  MVP GOALS
+
+The MVP must:
+
+-   Demonstrate clean, maintainable C#/.NET application architecture.
+-   Provide a usable REST API and companion CLI.
+-   Ingest structured JSON security events.
+-   Extract supported IOC types from event fields.
+-   Enrich supported indicators using at least one external provider.
+-   Preserve the original event and record enrichment results.
+-   Produce explainable risk scores and security alerts.
+-   Scan a deliberately limited set of AWS resource configurations.
+-   Use read-only AWS permissions and temporary credentials where
+    possible.
+-   Store cloud scan findings using the same finding model used by the
+    threat intelligence component.
+-   Produce machine-readable JSON reports.
+-   Include automated tests, setup instructions, and security
+    documentation.
+
+3.  NON-GOALS
+
+The MVP is not intended to be:
+
+-   A full SIEM, EDR, SOAR, or commercial CSPM replacement.
+-   A real-time network traffic inspection system.
+-   A malware sandbox or file detonation environment.
+-   A vulnerability scanner for operating systems or application code.
+-   A system that automatically remediates or changes AWS resources.
+-   A multi-tenant SaaS product.
+-   A high-availability or horizontally scaled production service.
+-   A dashboard-heavy product. A web UI is not required for the MVP.
+-   A system that treats every exposed service or suspicious indicator
+    as proof of compromise.
+
+The MVP will use controlled sample logs and an AWS test account.
+Production use against third-party environments is outside the initial
+scope.
+
+4.  USERS AND PRIMARY USE CASES
+
+4.1 Primary user
+
+A developer or security practitioner operating SentinelOps locally or in
+a controlled AWS environment.
+
+4.2 Use cases
+
+UC-01: Submit security events The user submits one or more structured
+JSON events through the API or imports a JSON file through the CLI.
+
+UC-02: Extract indicators The application identifies supported IP
+addresses, domain names, URLs, and file hashes from configured event
+fields.
+
+UC-03: Enrich indicators The application queries a configured threat
+intelligence provider and records the provider, lookup time, response
+status, and returned intelligence.
+
+UC-04: Review enriched events The user retrieves processed events and
+sees the original event, extracted indicators, enrichment data, and
+calculated risk score.
+
+UC-05: Run an AWS posture scan The user starts a scan against a
+configured AWS account and region scope using read-only AWS access.
+
+UC-06: Review AWS findings The user retrieves findings that identify
+affected resources, the failed security check, evidence, severity, and
+recommended remediation.
+
+UC-07: Export a report The user exports findings and event analysis as
+JSON for review or further processing.
+
+5.  FUNCTIONAL REQUIREMENTS
+
+Priority definitions: MUST = required for MVP acceptance. SHOULD =
+desirable if time permits, but not a release blocker. COULD = deferred
+enhancement.
+
+5.1 API and application foundation
+
+FR-API-01 (MUST): The system shall expose a versioned HTTP REST API
+under /api/v1.
+
+FR-API-02 (MUST): The API shall validate request bodies and return
+consistent error responses.
+
+FR-API-03 (MUST): The API shall support health and readiness endpoints.
+
+FR-API-04 (MUST): The API shall use dependency injection and
+configuration-based registration for application services.
+
+FR-API-05 (MUST): The API shall use asynchronous I/O for database and
+external provider operations and support cancellation tokens.
+
+FR-API-06 (SHOULD): The API shall apply configurable request size limits
+and rate limiting.
+
+5.2 Log ingestion and normalization
+
+FR-LOG-01 (MUST): The system shall accept structured JSON security
+events.
+
+FR-LOG-02 (MUST): Each accepted event shall have an event timestamp and
+event type. Optional fields may include source IP, destination IP,
+username, hostname, URL, domain, file hash, and arbitrary additional
+JSON properties.
+
+FR-LOG-03 (MUST): The system shall preserve the submitted event data,
+subject to configured size limits and safe handling of sensitive fields.
+
+FR-LOG-04 (MUST): The system shall normalize supported fields into a
+consistent internal event representation.
+
+FR-LOG-05 (MUST): Invalid events shall be rejected with a useful
+validation response and shall not be partially persisted.
+
+FR-LOG-06 (SHOULD): The system shall support batch ingestion with a
+configurable maximum batch size.
+
+FR-LOG-07 (MUST): The system shall record ingestion time separately from
+the event’s own timestamp.
+
+5.3 IOC extraction
+
+FR-IOC-01 (MUST): The system shall extract IPv4 addresses from
+configured event fields.
+
+FR-IOC-02 (MUST): The system shall extract domain names and URLs from
+configured event fields.
+
+FR-IOC-03 (MUST): The system shall identify supported file hash formats,
+initially MD5, SHA-1, and SHA-256.
+
+FR-IOC-04 (MUST): The system shall validate and normalize extracted
+indicators before lookup.
+
+FR-IOC-05 (MUST): The system shall avoid querying intelligence providers
+for invalid indicators and for clearly non-routable or reserved IP
+ranges unless explicitly enabled for a test.
+
+FR-IOC-06 (SHOULD): The system shall deduplicate identical indicators
+within an event and reuse recent cached lookup results when safe to do
+so.
+
+5.4 Threat intelligence enrichment
+
+FR-TI-01 (MUST): The MVP shall integrate at least one external threat
+intelligence provider.
+
+FR-TI-02 (MUST): Provider integration shall be implemented behind an
+interface so that additional providers can be added without changing
+core processing logic.
+
+FR-TI-03 (MUST): The system shall store provider name, indicator, lookup
+timestamp, status, and relevant returned fields.
+
+FR-TI-04 (MUST): The system shall distinguish a negative/clean result
+from an unavailable provider, rate limit, timeout, and malformed
+provider response.
+
+FR-TI-05 (MUST): Provider failures shall not cause the original event to
+be lost.
+
+FR-TI-06 (MUST): API keys and provider credentials shall be read from
+secure configuration and shall never be committed to source control or
+written to application logs.
+
+FR-TI-07 (SHOULD): The system shall implement configurable request
+timeouts, limited retries for transient failures, and provider
+rate-limit handling.
+
+FR-TI-08 (SHOULD): The system shall cache lookup results with a
+configurable time-to-live to reduce unnecessary provider calls.
+
+5.5 Risk scoring and alerting
+
+FR-RISK-01 (MUST): The system shall calculate a numeric risk score from
+0 to 100.
+
+FR-RISK-02 (MUST): The system shall map scores to severity bands: -
+0-24: Informational - 25-49: Low - 50-74: Medium - 75-100: High
+
+FR-RISK-03 (MUST): The score shall be explainable. The result shall
+include the contributing factors or rule identifiers rather than only a
+number.
+
+FR-RISK-04 (MUST): Missing intelligence data shall not automatically be
+treated as malicious.
+
+FR-RISK-05 (MUST): The system shall support at least one configurable
+detection rule, such as repeated failed logins within a defined
+interval, using event fields and counts.
+
+FR-RISK-06 (MUST): A security alert shall reference the event or events
+and include a reason, severity, and creation timestamp.
+
+FR-RISK-07 (SHOULD): Scoring weights and detection thresholds shall be
+configurable without recompiling the application.
+
+5.6 AWS cloud security posture scanning
+
+FR-AWS-01 (MUST): The scanner shall use the AWS SDK for .NET.
+
+FR-AWS-02 (MUST): The scanner shall use read-only AWS permissions for
+all MVP checks.
+
+FR-AWS-03 (MUST): The scanner shall not store long-lived AWS access keys
+in the database or repository.
+
+FR-AWS-04 (MUST): The scanner shall support a configured AWS account and
+selected region scope.
+
+FR-AWS-05 (MUST): The scanner shall record scan start time, end time,
+account identifier, selected scope, status, and check results.
+
+FR-AWS-06 (MUST): The scanner shall handle access denied, missing
+resources, throttling, and service errors without silently reporting a
+successful complete scan.
+
+FR-AWS-07 (MUST): Each failed check shall produce a standardized finding
+with resource identity, check identifier, severity, evidence, and
+remediation guidance.
+
+FR-AWS-08 (MUST): The scanner shall not automatically change AWS
+resources.
+
+Initial AWS checks:
+
+S3: - S3-001: Identify buckets with public access configurations that
+permit public access. - S3-002: Check whether S3 Block Public Access
+settings are enabled at the bucket level. - S3-003: Check whether
+default bucket encryption is configured.
+
+IAM: - IAM-001: Identify customer-managed or inline policies containing
+broad administrative permissions, using a documented MVP rule. -
+IAM-002: Identify active access keys older than a configurable age
+threshold where the required metadata is available. - IAM-003: Identify
+IAM users or roles with directly attached policies that match the MVP’s
+excessive-permission rule.
+
+EC2: - EC2-001: Identify security group ingress rules that expose SSH
+(TCP/22) to 0.0.0.0/0 or ::/0. - EC2-002: Identify security group
+ingress rules that expose RDP (TCP/3389) to 0.0.0.0/0 or ::/0. -
+EC2-003: Record other unrestricted ingress rules as findings only where
+an explicit configured rule exists.
+
+The scanner shall document the limits of each check. For example, a
+check that inspects bucket-level settings must not claim to have proven
+that every object is publicly accessible or inaccessible.
+
+5.7 Findings and reporting
+
+FR-FIND-01 (MUST): Threat intelligence alerts and AWS posture findings
+shall use a shared finding model.
+
+FR-FIND-02 (MUST): A finding shall include a unique identifier, source,
+category, severity, title, description, status, created timestamp, and
+relevant evidence.
+
+FR-FIND-03 (MUST): AWS findings shall include resource type, resource
+identifier, check identifier, and remediation guidance.
+
+FR-FIND-04 (MUST): The system shall support retrieving findings with
+basic filters for source, severity, status, and time range.
+
+FR-FIND-05 (MUST): The system shall export findings as JSON.
+
+FR-FIND-06 (SHOULD): The system shall support marking findings as open,
+acknowledged, or resolved.
+
+5.8 CLI
+
+FR-CLI-01 (MUST): The CLI shall provide commands to submit or analyze a
+JSON log file, retrieve an indicator lookup, start an AWS scan, list
+findings, and export a JSON report.
+
+FR-CLI-02 (MUST): The CLI shall call shared application services or the
+API; it shall not contain a separate implementation of threat scoring or
+AWS security rules.
+
+FR-CLI-03 (MUST): The CLI shall return meaningful process exit codes for
+success, validation failure, and operational failure.
+
+FR-CLI-04 (MUST): The CLI shall support help output and configuration
+through documented environment variables or configuration files.
+
+Example command shapes:
+
+sentinelops logs analyze ./samples/security-events.json sentinelops
+intel lookup-ip 8.8.8.8 sentinelops aws scan –profile
+sentinelops-readonly –regions us-east-1 sentinelops findings list
+–severity high sentinelops report export –format json –output
+report.json
+
+The IP address in the example is illustrative and should not be
+interpreted as a malicious indicator.
+
+6.  NONFUNCTIONAL REQUIREMENTS
+
+NFR-01: Maintainability The codebase shall use clear project boundaries,
+dependency injection, small focused services, and documented interfaces.
+
+NFR-02: Testability Core parsing, IOC extraction, scoring, and AWS check
+evaluation shall be testable without live external services.
+
+NFR-03: Security The application shall validate input, protect secrets,
+minimize sensitive data retention, and use least-privilege access.
+
+NFR-04: Reliability External provider failures and AWS API failures
+shall be represented explicitly and shall not be mistaken for clean
+results.
+
+NFR-05: Observability The application shall produce structured logs with
+correlation identifiers while excluding credentials, API keys, and
+unnecessary sensitive event content.
+
+NFR-06: Performance The MVP shall process small log batches and a small
+test AWS account without requiring distributed infrastructure. Exact
+throughput targets will be established after a baseline implementation.
+
+NFR-07: Portability The API, CLI, and database development environment
+shall be runnable on a developer workstation using documented setup
+steps. Docker Compose should provide the local database environment.
+
+NFR-08: Configuration Provider selection, timeouts, scoring thresholds,
+scan scope, and other operational settings shall be configurable.
+
+NFR-09: Documentation The repository shall include setup, configuration,
+API usage, AWS permissions, security checks, limitations, and example
+commands.
+
+NFR-10: Data integrity Database writes shall use appropriate constraints
+and transactions. Duplicate ingestion and repeated scans should be
+handled predictably.
+
+7.  HIGH-LEVEL TECHNICAL ARCHITECTURE
+
+7.1 Architectural style
+
+Use a modular monolith with separate .NET projects. The API and CLI are
+entry points into shared application logic. The AWS scanner and threat
+intelligence engine are modules, not independently deployed
+microservices in the MVP.
+
+This approach provides separation of concerns without introducing
+unnecessary operational complexity.
+
+7.2 Proposed technology stack
+
+-   Language: C#
+-   Runtime/framework: .NET 10 and ASP.NET Core
+-   API: ASP.NET Core Minimal APIs or Controllers
+-   CLI: System.CommandLine
+-   Database: PostgreSQL
+-   ORM: Entity Framework Core
+-   AWS integration: AWS SDK for .NET
+-   Logging: Serilog
+-   Testing: xUnit
+-   Containers: Docker and Docker Compose
+-   Infrastructure as Code: Terraform
+-   CI: GitHub Actions
+-   Deployment target: AWS, selected during implementation
+
+7.3 Logical components
+
+API layer: - Exposes HTTP endpoints. - Validates requests and maps
+application results to HTTP responses. - Does not contain
+provider-specific or AWS security-check logic.
+
+CLI layer: - Parses commands and options. - Calls the API or shared
+application services. - Formats results for terminal output and JSON
+export.
+
+Application/Core layer: - Coordinates use cases. - Defines shared
+entities, value objects, interfaces, and result types. - Contains risk
+scoring and orchestration logic.
+
+Threat Intelligence module: - Extracts and normalizes IOCs. - Implements
+provider adapters. - Handles provider-specific response mapping. -
+Returns normalized enrichment results.
+
+Cloud Scanner module: - Discovers supported AWS resources. - Runs
+independent security checks. - Converts check results into shared
+findings.
+
+Infrastructure layer: - Implements persistence. - Configures database
+access. - Provides external integration configuration and supporting
+infrastructure adapters.
+
+Worker: - Reserved for background tasks such as scheduled scans or
+asynchronous enrichment. - May be introduced after the synchronous MVP
+path is working. Do not add a queue or worker merely for architectural
+appearance.
+
+7.4 Suggested solution structure
+
+SentinelOps/ src/ SentinelOps.Api/ SentinelOps.Cli/ SentinelOps.Core/
+SentinelOps.ThreatIntel/ SentinelOps.CloudScanner/
+SentinelOps.Infrastructure/ tests/ SentinelOps.UnitTests/
+SentinelOps.IntegrationTests/ docs/ samples/ infrastructure/ terraform/
+docker-compose.yml README.md
+
+Project references should point inward toward Core abstractions where
+practical. Core should not depend on AWS SDK types, provider SDK types,
+or ASP.NET Core HTTP types.
+
+8.  DATA MODEL
+
+The following entities are the proposed MVP persistence model. Exact
+property types and database constraints will be finalized during
+implementation.
+
+8.1 SecurityEvent
+
+-   Id: unique internal identifier.
+-   ExternalEventId: optional source event identifier.
+-   EventType: normalized event category.
+-   EventTimestamp: timestamp reported by the source.
+-   IngestedAt: timestamp SentinelOps received the event.
+-   OriginalPayload: original structured JSON, subject to retention and
+    redaction rules.
+-   ProcessingStatus: received, processed, partially processed, or
+    failed.
+-   RiskScore: calculated score, if available.
+-   Severity: calculated severity, if available.
+
+8.2 Indicator
+
+-   Id: unique identifier.
+-   Type: IPv4, domain, URL, MD5, SHA1, or SHA256.
+-   Value: normalized indicator value.
+-   FirstSeenAt: first observed time in SentinelOps.
+-   LastSeenAt: most recent observed time in SentinelOps.
+
+8.3 EventIndicator
+
+Join entity linking a SecurityEvent to an Indicator.
+
+-   SecurityEventId.
+-   IndicatorId.
+-   FieldName: source field from which the indicator was extracted.
+-   Context: optional safe contextual metadata.
+
+8.4 EnrichmentResult
+
+-   Id.
+-   IndicatorId.
+-   ProviderName.
+-   LookupStatus: success, not found/negative, rate limited, timeout,
+    unavailable, or error.
+-   RetrievedAt.
+-   ExpiresAt: optional cache expiry.
+-   NormalizedResult: provider response fields needed by the
+    application.
+-   ProviderReference: optional provider record identifier.
+
+Do not store more provider response data than is necessary for the
+product’s purpose and provider terms.
+
+8.5 AwsScan
+
+-   Id.
+-   AccountId.
+-   Regions: selected scan scope.
+-   StartedAt.
+-   CompletedAt.
+-   Status: running, completed, partially completed, or failed.
+-   Summary: counts by check and severity.
+
+8.6 AwsResource
+
+-   Id.
+-   AwsScanId.
+-   AccountId.
+-   Region: nullable for global resources.
+-   ResourceType.
+-   ResourceIdentifier.
+-   ResourceName: optional.
+-   ObservedConfiguration: limited configuration evidence needed for the
+    checks.
+
+8.7 SecurityFinding
+
+-   Id.
+-   Source: threat intelligence, log detection, or AWS scanner.
+-   Category.
+-   CheckId: nullable for findings not produced by a named rule.
+-   Title.
+-   Description.
+-   Severity.
+-   RiskScore: optional numeric score.
+-   Status: open, acknowledged, or resolved.
+-   ResourceType: optional.
+-   ResourceIdentifier: optional.
+-   Evidence: structured JSON.
+-   Remediation: optional recommended action.
+-   CreatedAt.
+-   UpdatedAt.
+
+8.8 Event relationships
+
+-   A SecurityEvent can reference multiple Indicators.
+-   An Indicator can be associated with multiple SecurityEvents.
+-   An Indicator can have multiple EnrichmentResults from different
+    providers or lookup times.
+-   A SecurityEvent can produce zero or more SecurityFindings.
+-   An AwsScan can discover multiple AwsResources.
+-   An AwsResource can produce zero or more SecurityFindings.
+
+Avoid storing secrets or credentials in any of these entities.
+
+9.  API DESIGN
+
+All routes are versioned under /api/v1. The following is the proposed
+MVP endpoint surface.
+
+Health: - GET /health - GET /ready
+
+Events: - POST /events Submit one event. - POST /events/batch Submit a
+bounded batch of events. - GET /events/{id} Retrieve an event with its
+processing and enrichment summary. - GET /events List events with
+pagination and basic filters.
+
+Indicators: - GET /indicators/{type}/{value} Retrieve an indicator and
+available enrichment history. - POST /indicators/lookup Request an
+explicit lookup for a supported indicator.
+
+AWS scans: - POST /scans/aws Start an AWS scan using a named server-side
+configuration or authorized execution context. - GET /scans/aws/{scanId}
+Retrieve scan status and summary. - GET /scans/aws List recent scans.
+
+Findings: - GET /findings List findings with pagination and filters. -
+GET /findings/{id} Retrieve one finding. - PATCH /findings/{id}/status
+Update finding status, if status management is included in the MVP.
+
+Reports: - GET /reports/findings Export findings as JSON, with supported
+filters.
+
+API design rules: - Use standard HTTP status codes. - Use pagination for
+list endpoints. - Validate all path, query, and body inputs. - Do not
+expose provider API keys, AWS credentials, or sensitive raw provider
+payloads. - Use a consistent error response shape containing a
+machine-readable code, human-readable message, and optional validation
+details. - Do not allow an unauthenticated public caller to trigger
+scans or consume paid provider lookups in a deployed environment.
+
+10. THREAT SCORING MODEL
+
+The MVP should use a simple, documented, deterministic scoring model
+rather than an opaque or machine-learning-based model.
+
+Initial score bands: - 0-24: Informational - 25-49: Low - 50-74:
+Medium - 75-100: High
+
+Possible contributing factors: - Provider-reported reputation or
+confidence. - Number and quality of independent intelligence sources. -
+Detection rule matches, such as repeated failed login activity. -
+Contextual event attributes.
+
+Rules: - A provider timeout or error is unknown information, not a clean
+result and not evidence of malicious activity. - A lack of reputation
+data shall not automatically increase the score. - One indicator’s
+reputation shall not be treated as proof that the entire event or host
+is compromised. - The system shall preserve the score’s contributing
+factors for explanation. - Scoring weights and thresholds must be
+documented and covered by tests.
+
+AWS configuration findings use check-defined severities. They may
+optionally receive a numeric score, but must not be mixed with provider
+reputation as if they were the same measurement.
+
+11. AWS ACCESS AND SECURITY DESIGN
+
+11.1 Authentication
+
+For local development, use the standard AWS credential provider chain,
+such as a named AWS CLI profile or environment-provided temporary
+credentials.
+
+For deployed workloads, prefer an IAM role attached to the workload or
+an explicit role-assumption flow. Avoid long-lived access keys.
+
+11.2 Permissions
+
+Create a dedicated read-only scanner role with only the actions needed
+by implemented checks. Scope permissions to the target account and
+resources where AWS supports resource-level restrictions.
+
+The role should not have permissions to: - Modify security groups. -
+Change bucket policies or public access settings. - Change IAM users,
+roles, or policies. - Create or delete resources. - Rotate or retrieve
+application secrets unnecessarily.
+
+The exact IAM policy must be derived from the SDK calls used by each
+check and tested in a dedicated non-production account. Do not assume
+that a broad AWS managed read-only policy is automatically least
+privilege.
+
+11.3 Account and scan safety
+
+-   Require an explicit account and scan scope.
+-   Display the account identity and region scope before a CLI scan
+    begins.
+-   Record the account identifier with each scan.
+-   Fail clearly if the active credentials point to an unexpected
+    account.
+-   Never perform remediation in the MVP.
+-   Do not log credentials, authorization headers, or secret
+    configuration values.
+
+11.4 Data protection
+
+-   Keep provider API keys out of source control.
+-   Use local development secrets or environment variables for local
+    work.
+-   Use an appropriate managed secret store for deployed provider
+    credentials.
+-   Apply TLS to deployed API traffic.
+-   Restrict access to event data and findings.
+-   Define a retention policy before using real security logs, which may
+    contain usernames, IP addresses, or other sensitive information.
+
+12. ERROR HANDLING AND OPERATIONAL BEHAVIOR
+
+The application must distinguish the following conditions:
+
+Threat intelligence: - Successful lookup with positive or suspicious
+intelligence. - Successful lookup with no known malicious result. -
+Indicator unsupported or invalid. - Provider rate limit. - Provider
+timeout. - Provider unavailable. - Provider response could not be
+parsed.
+
+AWS scanning: - Scan completed. - Scan partially completed. - Scan
+failed. - Access denied for a specific check. - Resource not found or
+deleted during scanning. - AWS API throttling. - Unsupported resource or
+configuration.
+
+A partial scan must not be represented as a fully successful scan. The
+scan summary should state which checks ran, which failed, and why.
+
+Retries should be limited to transient failures and should use bounded
+backoff. Do not repeatedly retry permanent authorization failures or
+invalid requests.
+
+13. TESTING STRATEGY
+
+13.1 Unit tests
+
+Test at least: - JSON event validation and normalization. - IOC
+extraction and indicator normalization. - Exclusion of invalid and
+reserved IP addresses from external lookups by default. - Provider
+response mapping. - Provider timeout and error mapping. - Risk score
+calculation and severity mapping. - Detection rule evaluation. - Each
+AWS security check using representative resource configuration
+fixtures. - Finding generation and evidence content.
+
+13.2 Integration tests
+
+Test: - API event ingestion and database persistence. - Retrieval of
+events and findings. - Enrichment orchestration using a mocked
+provider. - AWS scanner orchestration using mocked AWS clients or an
+appropriate test abstraction. - JSON report generation. - Database
+migrations against a disposable test database.
+
+13.3 Manual tests
+
+Test against: - A controlled sample log dataset. - A dedicated AWS test
+account containing intentionally safe-to-test configurations. - A
+restricted IAM scanner role. - An unavailable or rate-limited threat
+intelligence provider simulation.
+
+Never create a real public exposure merely to test detection if a
+fixture or isolated test resource can validate the same rule safely.
+
+14. MVP ACCEPTANCE CRITERIA
+
+The MVP is considered complete when all MUST requirements are
+implemented and the following end-to-end scenarios pass.
+
+AC-01: Log ingestion A valid JSON security event can be submitted
+through the API, validated, stored, and retrieved.
+
+AC-02: IOC extraction Supported indicators in configured fields are
+extracted, normalized, and linked to the event.
+
+AC-03: Threat enrichment At least one provider can return a normalized
+enrichment result. Provider failure is recorded without losing the
+original event.
+
+AC-04: Risk scoring A processed event receives a score and severity
+where sufficient evidence exists. The score includes explainable
+contributing factors.
+
+AC-05: Detection A configured detection rule can identify a sample
+pattern, such as repeated failed logins, and create a finding or alert.
+
+AC-06: CLI The user can analyze a sample log file, perform an indicator
+lookup, list findings, and export a JSON report using documented CLI
+commands.
+
+AC-07: AWS scanning The scanner can inspect a dedicated AWS test account
+using read-only permissions and execute the initial S3, IAM, and EC2
+checks.
+
+AC-08: Finding consistency AWS check results and threat intelligence
+detections are stored using the shared SecurityFinding model.
+
+AC-09: Scan transparency The scan result distinguishes completed,
+partially completed, and failed checks.
+
+AC-10: Security No long-lived AWS credentials or provider API keys are
+committed to the repository or stored in application logs. The scanner
+does not modify AWS resources.
+
+AC-11: Testing Automated tests cover core parsing, extraction, scoring,
+provider mapping, AWS rule evaluation, and critical persistence/API
+paths.
+
+AC-12: Documentation A new developer can follow the README to configure
+the local environment, run tests, configure a provider, and run the
+sample workflows.
+
+15. RISKS AND MITIGATIONS
+
+Risk: External provider rate limits or service outages. Mitigation:
+Timeouts, bounded retries, explicit failure states, and optional
+caching.
+
+Risk: Threat intelligence false positives or stale data. Mitigation:
+Preserve provider attribution and lookup timestamps; make scoring
+explainable; avoid treating one source as conclusive proof.
+
+Risk: Excessive AWS permissions. Mitigation: Dedicated read-only role,
+permission review, test account, and documented SDK actions.
+
+Risk: Incomplete AWS visibility. Mitigation: Record scan scope and
+per-check status; never claim a complete assessment when checks were
+skipped or denied.
+
+Risk: Sensitive information in logs. Mitigation: Redaction, restricted
+access, retention limits, and structured logging that excludes secrets.
+
+Risk: Scope expansion. Mitigation: Complete the MVP acceptance criteria
+before adding more providers, AWS services, a dashboard, automated
+remediation, or distributed infrastructure.
+
+Risk: AWS charges. Mitigation: Use a small test account, avoid
+unnecessary provisioned services, set budgets and alerts, and tear down
+temporary infrastructure after testing.
+
+16. IMPLEMENTATION DECISIONS TO CONFIRM
+
+The following decisions are proposed for the MVP and can be finalized
+before implementation:
+
+1.  First threat intelligence provider: Proposed: AbuseIPDB for an
+    initial IP reputation integration. Design the provider interface so
+    VirusTotal or AlienVault OTX can be added later.
+
+2.  Initial IOC support: Proposed: IPv4, domains, URLs, MD5, SHA-1, and
+    SHA-256. Only indicators supported by the selected provider will be
+    queried.
+
+3.  Initial AWS regions: Proposed: Explicitly configured regions,
+    starting with one region for regional services. Global IAM and S3
+    checks should be handled according to their service scope.
+
+4.  API authentication: Proposed: No public unauthenticated deployment.
+    Local development may use a development-only configuration; deployed
+    access must be authenticated and authorized.
+
+5.  Processing model: Proposed: Synchronous API orchestration for the
+    first small-scale MVP, with clear timeouts. Add a worker and queue
+    only if later testing demonstrates a need.
+
+6.  Deployment: Proposed: First run locally with Docker Compose and a
+    dedicated AWS test account. Choose the final AWS hosting service
+    after the application is functional.
+
+7.  Data retention: Proposed: Configurable retention, with a
+    conservative local development default. Final retention must be
+    documented before ingesting real operational logs.
+
+8.  STAGE 1 DELIVERABLES
+
+Stage 1 is complete when the following design artifacts exist:
+
+-   This MVP Software Requirements Specification.
+-   A reviewed high-level architecture and component responsibility map.
+-   An initial entity relationship diagram based on Section 8.
+-   A documented API endpoint contract based on Section 9.
+-   A first-pass AWS security check catalog with evidence and
+    remediation expectations.
+-   A threat scoring specification with test cases.
+-   An initial least-privilege AWS access design.
+-   A prioritized implementation backlog for Stage 2.
+
+No application code is required to declare Stage 1 complete. The purpose
+of this stage is to remove major design ambiguity before implementation
+begins.
+
+18. GLOSSARY
+
+API: Application Programming Interface. AWS: Amazon Web Services. CLI:
+Command-Line Interface. CSPM: Cloud Security Posture Management. IOC:
+Indicator of Compromise. IAM: Identity and Access Management. SIEM:
+Security Information and Event Management. SOAR: Security Orchestration,
+Automation, and Response. Threat intelligence: Contextual information
+about potentially malicious indicators, infrastructure, or activity.
+Finding: A recorded security issue or detection result with supporting
+evidence and recommended action.
+
+END OF DOCUMENT

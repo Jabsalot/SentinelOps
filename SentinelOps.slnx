@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SentinelOps.Api/SentinelOps.Api.csproj" />
+    <Project Path="src/SentinelOps.Cli/SentinelOps.Cli.csproj" />
+    <Project Path="src/SentinelOps.CloudScanner/SentinelOps.CloudScanner.csproj" />
+    <Project Path="src/SentinelOps.Core/SentinelOps.Core.csproj" />
+    <Project Path="src/SentinelOps.Infrastructure/SentinelOps.Infrastructure.csproj" />
+    <Project Path="src/SentinelOps.ThreatIntel/SentinelOps.ThreatIntel.csproj" />
+  </Folder>
+</Solution>
