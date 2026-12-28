@@ -22,6 +22,9 @@ public class SentinelOpsDbContext : DbContext
     public DbSet<Indicator> Indicators => Set<Indicator>();
     public DbSet<EventIndicator> EventIndicators => Set<EventIndicator>();
     public DbSet<EnrichmentResult> EnrichmentResults => Set<EnrichmentResult>();
+    public DbSet<AwsScan> AwsScans => Set<AwsScan>();
+    public DbSet<AwsResource> AwsResources => Set<AwsResource>();
+    public DbSet<AwsScanResource> AwsScanResources => Set<AwsScanResource>();
 
 
     // How we define our C# entities will translate into database structure
@@ -187,5 +190,118 @@ public class SentinelOpsDbContext : DbContext
             });
         });
 
+        modelBuilder.Entity<AwsScan>(entity =>
+        {
+            entity.ToTable("aws_scans");
+
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.Id)
+                .HasColumnName("id");
+
+            entity.Property(s => s.AwsAccountId)
+                .HasColumnName("aws_account_id")
+                .HasMaxLength(12)
+                .IsRequired();
+
+            entity.Property(s => s.Regions)
+                .HasColumnName("regions")
+                .HasColumnType("jsonb")
+                .IsRequired();
+
+            entity.Property(s => s.StartedAt)
+                .HasColumnName("started_at")
+                .IsRequired();
+
+            entity.Property(s => s.CompletedAt)
+                .HasColumnName("completed_at");
+
+            entity.Property(s => s.Status)
+                .HasColumnName("status")
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+
+            entity.HasIndex(s => s.AwsAccountId);
+
+            entity.HasIndex(s => new
+            {
+                s.AwsAccountId,
+                s.StartedAt
+            });
+        });
+
+        modelBuilder.Entity<AwsResource>(entity =>
+        {
+            entity.ToTable("aws_resources");
+
+            entity.HasKey(r => r.Id);
+
+            entity.Property(r => r.Id)
+                .HasColumnName("id");
+
+            entity.Property(r => r.AwsAccountId)
+                .HasColumnName("aws_account_id")
+                .HasMaxLength(12)
+                .IsRequired();
+
+            entity.Property(r => r.Region)
+                .HasColumnName("region")
+                .HasMaxLength(32)
+                .IsRequired();
+
+            entity.Property(r => r.ResourceType)
+                .HasColumnName("resource_type")
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(r => r.ResourceIdentifier)
+                .HasColumnName("resource_identifier")
+                .HasMaxLength(2048)
+                .IsRequired();
+
+            entity.HasIndex(r => new
+            {
+                r.AwsAccountId,
+                r.Region,
+                r.ResourceType,
+                r.ResourceIdentifier
+            })
+            .IsUnique();
+        });
+
+        modelBuilder.Entity<AwsScanResource>(entity =>
+        {
+            entity.ToTable("aws_scan_resources");
+
+            entity.HasKey(sr => new
+            {
+                sr.AwsScanId,
+                sr.AwsResourceId
+            });
+
+            entity.Property(sr => sr.AwsScanId)
+                .HasColumnName("aws_scan_id");
+
+            entity.Property(sr => sr.AwsResourceId)
+                .HasColumnName("aws_resource_id");
+
+            entity.Property(sr => sr.ObservedConfiguration)
+                .HasColumnName("observed_configuration")
+                .HasColumnType("jsonb")
+                .IsRequired();
+
+            entity.HasOne(sr => sr.AwsScan)
+                .WithMany(s => s.ScanResources)
+                .HasForeignKey(sr => sr.AwsScanId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sr => sr.AwsResource)
+                .WithMany(r => r.ScanResources)
+                .HasForeignKey(sr => sr.AwsResourceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(sr => sr.AwsResourceId);
+        });
     }
 }
