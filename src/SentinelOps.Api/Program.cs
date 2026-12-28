@@ -1,10 +1,27 @@
+using SentinelOps.Infrastructure;
+using SentinelOps.Infrastructure.Persistence;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
+
+app.MapGet("/health/database", async (
+    SentinelOpsDbContext dbContext,
+    CancellationToken cancellationToken) =>
+{
+    // attempts to establish connection to the configured database without modifying any data.
+    var canConnect = await dbContext.Database.CanConnectAsync(
+        cancellationToken);
+
+    return canConnect
+        ? Results.Ok(new { status = "Connected", database = "PostgreSQL" })
+        : Results.Problem("Unable to connect to the database.");
+});
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
