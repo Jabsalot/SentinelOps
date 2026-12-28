@@ -1,6 +1,8 @@
-
 namespace SentinelOps.Core.Entities;
 
+/// <summary>
+/// Stores incoming security events.
+/// </summary>
 public class SecurityEvent
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -25,6 +27,9 @@ public class SecurityEvent
 
     // Null until the event has been analyzed.
     public int? RiskScore { get; set; }
+
+    public ICollection<EventIndicator> EventIndicators { get; set; }
+        = new List<EventIndicator>();
 }
 
 public enum SecurityEventProcessingStatus
