@@ -25,6 +25,8 @@ public class SentinelOpsDbContext : DbContext
     public DbSet<AwsScan> AwsScans => Set<AwsScan>();
     public DbSet<AwsResource> AwsResources => Set<AwsResource>();
     public DbSet<AwsScanResource> AwsScanResources => Set<AwsScanResource>();
+    public DbSet<SecurityFinding> SecurityFindings => Set<SecurityFinding>();
+    public DbSet<FindingEvent> FindingEvents => Set<FindingEvent>();
 
 
     // How we define our C# entities will translate into database structure
@@ -294,14 +296,166 @@ public class SentinelOpsDbContext : DbContext
             entity.HasOne(sr => sr.AwsScan)
                 .WithMany(s => s.ScanResources)
                 .HasForeignKey(sr => sr.AwsScanId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasOne(sr => sr.AwsResource)
                 .WithMany(r => r.ScanResources)
                 .HasForeignKey(sr => sr.AwsResourceId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             entity.HasIndex(sr => sr.AwsResourceId);
+        });
+
+        modelBuilder.Entity<SecurityFinding>(entity =>
+        {
+            entity.ToTable("security_findings", table =>
+            {
+                table.HasCheckConstraint(
+                    "ck_security_findings_source_consistency",
+                    """
+                    (source = 'ThreatIntelligence'
+                        AND aws_scan_id IS NULL
+                        AND aws_resource_id IS NULL)
+                    OR
+                    (source = 'AwsSecurityScan'
+                        AND aws_scan_id IS NOT NULL)
+                    """);
+            });
+
+            entity.HasKey(f => f.Id);
+
+            entity.Property(f => f.Id)
+                .HasColumnName("id");
+
+            entity.Property(f => f.Source)
+                .HasColumnName("source")
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+
+            entity.Property(f => f.Category)
+                .HasColumnName("category")
+                .HasMaxLength(100)
+                .IsRequired();
+
+            entity.Property(f => f.CheckId)
+                .HasColumnName("check_id")
+                .HasMaxLength(100);
+
+            entity.Property(f => f.Title)
+                .HasColumnName("title")
+                .HasMaxLength(255)
+                .IsRequired();
+
+            entity.Property(f => f.Description)
+                .HasColumnName("description")
+                .IsRequired();
+
+            entity.Property(f => f.Severity)
+                .HasColumnName("severity")
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+
+            entity.Property(f => f.Status)
+                .HasColumnName("status")
+                .HasConversion<string>()
+                .HasMaxLength(32)
+                .IsRequired();
+
+            entity.Property(f => f.Evidence)
+                .HasColumnName("evidence")
+                .HasColumnType("jsonb")
+                .IsRequired();
+
+            entity.Property(f => f.Remediation)
+                .HasColumnName("remediation");
+
+            entity.Property(f => f.CreatedAt)
+                .HasColumnName("created_at")
+                .IsRequired();
+
+            entity.Property(f => f.UpdatedAt)
+                .HasColumnName("updated_at")
+                .IsRequired();
+
+            entity.Property(f => f.ResolvedAt)
+                .HasColumnName("resolved_at");
+
+            entity.Property(f => f.AwsScanId)
+                .HasColumnName("aws_scan_id");
+
+            entity.Property(f => f.AwsResourceId)
+                .HasColumnName("aws_resource_id");
+
+            // Optional relationship to an AWS scan.
+            entity.HasOne(f => f.AwsScan)
+                .WithMany()
+                .HasForeignKey(f => f.AwsScanId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Optional relationship to an AWS resource.
+            entity.HasOne(f => f.AwsResource)
+                .WithMany()
+                .HasForeignKey(f => f.AwsResourceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Ensures the AWS resource was observed during the referenced scan.
+            entity.HasOne(f => f.AwsScanResource)
+                .WithMany()
+                .HasForeignKey(f => new
+                {
+                    f.AwsScanId,
+                    f.AwsResourceId
+                })
+                .HasPrincipalKey(sr => new
+                {
+                    sr.AwsScanId,
+                    sr.AwsResourceId
+                })
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Indexes for common finding queries.
+            entity.HasIndex(f => f.Source);
+
+            entity.HasIndex(f => f.Severity);
+
+            entity.HasIndex(f => f.Status);
+
+            entity.HasIndex(f => f.CreatedAt);
+
+            entity.HasIndex(f => f.AwsScanId);
+
+            entity.HasIndex(f => f.AwsResourceId);
+        });
+
+        modelBuilder.Entity<FindingEvent>(entity =>
+        {
+            entity.ToTable("finding_events");
+
+            entity.HasKey(fe => new
+            {
+                fe.FindingId,
+                fe.SecurityEventId
+            });
+
+            entity.Property(fe => fe.FindingId)
+                .HasColumnName("finding_id");
+
+            entity.Property(fe => fe.SecurityEventId)
+                .HasColumnName("security_event_id");
+
+            entity.HasOne(fe => fe.SecurityFinding)
+                .WithMany(f => f.FindingEvents)
+                .HasForeignKey(fe => fe.FindingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(fe => fe.SecurityEvent)
+                .WithMany()
+                .HasForeignKey(fe => fe.SecurityEventId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(fe => fe.SecurityEventId);
         });
     }
 }
