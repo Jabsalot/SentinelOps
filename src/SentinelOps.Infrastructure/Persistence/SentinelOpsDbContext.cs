@@ -3,6 +3,10 @@ using SentinelOps.Core.Entities;
 
 namespace SentinelOps.Infrastructure.Persistence;
 
+/// <summary>
+/// Tells us what our database entity currently expects to look like.
+/// This shows how Entity Framework Core interacts with our database.
+/// </summary>
 public class SentinelOpsDbContext : DbContext
 {
     public SentinelOpsDbContext(

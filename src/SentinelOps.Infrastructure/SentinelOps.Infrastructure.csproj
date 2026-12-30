@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SentinelOps.Core\SentinelOps.Core.csproj" />
+    <ProjectReference Include="..\SentinelOps.Application\SentinelOps.Application.csproj" />
   </ItemGroup>
 
   <ItemGroup>

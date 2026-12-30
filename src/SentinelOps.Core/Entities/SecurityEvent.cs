@@ -1,7 +1,7 @@
 namespace SentinelOps.Core.Entities;
 
 /// <summary>
-/// Stores incoming security events.
+/// Stores incoming security events. Tells us what our database entity currently expects.
 /// </summary>
 public class SecurityEvent
 {

@@ -21,6 +21,7 @@
     <ProjectReference Include="..\SentinelOps.ThreatIntel\SentinelOps.ThreatIntel.csproj" />
     <ProjectReference Include="..\SentinelOps.CloudScanner\SentinelOps.CloudScanner.csproj" />
     <ProjectReference Include="..\SentinelOps.Infrastructure\SentinelOps.Infrastructure.csproj" />
+    <ProjectReference Include="..\SentinelOps.Application\SentinelOps.Application.csproj" />
   </ItemGroup>
 
 </Project>
