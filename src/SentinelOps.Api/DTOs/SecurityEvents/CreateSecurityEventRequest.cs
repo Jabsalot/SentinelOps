@@ -5,8 +5,7 @@ using System.Text.Json.Serialization;
 namespace SentinelOps.Api.DTOs.SecurityEvents;
 
 /// <summary>
-/// Defines the information an external application can submit
-/// when creating a security event.
+/// Defines the information an external application can submit when creating a security event.
 /// </summary>
 public class CreateSecurityEventRequest
 {
