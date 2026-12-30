@@ -13,6 +13,18 @@ SentinelOps is a **modular monolith** built with C# and .NET. The API is the app
 | `SentinelOps.CloudScanner` | AWS cloud security scanning |
 | `SentinelOps.Infrastructure` | Database access and external integrations |
 
+## Project References
+
+| Project | References |
+|---|---|
+| `Api` | Core, Application, Infrastructure, ThreatIntel, CloudScanner |
+| `Application` | Core |
+| `Infrastructure` | Core, Application |
+| `ThreatIntel` | Core |
+| `CloudScanner` | Core |
+| `CLI` | None; communicates through HTTP |
+| `Core` | Database access and external integrations |
+
 ## Architecture Principles
 
 - **Separation of concerns:** Each project has a defined responsibility.

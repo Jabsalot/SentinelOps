@@ -2,9 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SentinelOps.Infrastructure.Persistence;
+using SentinelOps.Application.Interfaces;
+using SentinelOps.Infrastructure.Persistence.Repositories;
 
 namespace SentinelOps.Infrastructure;
 
+/// <summary>
+/// This tells us how infrastructure services are registered with the API.
+/// </summary>
 public static class DependencyInjection
 {
     /// <summary>
@@ -29,6 +34,10 @@ public static class DependencyInjection
         // Registers the context with dependency injection and configures it to use PostgreSQL
         services.AddDbContext<SentinelOpsDbContext>(options =>
             options.UseNpgsql(connectionString));
+
+        // Created a scoped service for the security event repository,
+        // which allows us to inject it into other services or controllers.
+        services.AddScoped<ISecurityEventRepository, SecurityEventRepository>();
 
         return services;
     }
