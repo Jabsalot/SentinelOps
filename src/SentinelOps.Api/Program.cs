@@ -7,6 +7,8 @@ using SentinelOps.Core.Entities;
 using SentinelOps.Infrastructure;
 using SentinelOps.Application.Services;
 using SentinelOps.Infrastructure.Persistence;
+using SentinelOps.Application.Interfaces;
+using SentinelOps.ThreatIntel.Extractor;
 
 /*
     Tells us how the API starts, registers services, and defines endpoints.
@@ -19,6 +21,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<IIndicatorExtractor, IndicatorExtractor>();
 builder.Services.AddScoped<IngestSecurityEventService>();
 
 var app = builder.Build();
