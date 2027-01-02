@@ -25,6 +25,7 @@ public class SentinelOpsDbContext : DbContext
     public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
     public DbSet<Indicator> Indicators => Set<Indicator>();
     public DbSet<EventIndicator> EventIndicators => Set<EventIndicator>();
+    public DbSet<EventIndicatorOccurrence> EventIndicatorOccurrences => Set<EventIndicatorOccurrence>();
     public DbSet<EnrichmentResult> EnrichmentResults => Set<EnrichmentResult>();
     public DbSet<AwsScan> AwsScans => Set<AwsScan>();
     public DbSet<AwsResource> AwsResources => Set<AwsResource>();
@@ -131,11 +132,6 @@ public class SentinelOpsDbContext : DbContext
             entity.Property(ei => ei.IndicatorId)
                 .HasColumnName("indicator_id");
 
-            entity.Property(ei => ei.FieldName)
-                .HasColumnName("field_name")
-                .HasMaxLength(128)
-                .IsRequired();
-
             entity.HasOne(ei => ei.SecurityEvent)
                 .WithMany(e => e.EventIndicators)
                 .HasForeignKey(ei => ei.SecurityEventId)
@@ -144,6 +140,36 @@ public class SentinelOpsDbContext : DbContext
             entity.HasOne(ei => ei.Indicator)
                 .WithMany(i => i.EventIndicators)
                 .HasForeignKey(ei => ei.IndicatorId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EventIndicatorOccurrence>(entity =>
+        {
+            entity.ToTable("event_indicator_occurrences");
+
+            entity.HasKey(eio => eio.Id);
+
+            entity.Property(eio => eio.Id)
+                .HasColumnName("id");
+
+            entity.Property(eio => eio.SecurityEventId)
+                .HasColumnName("security_event_id");
+
+            entity.Property(eio => eio.IndicatorId)
+                .HasColumnName("indicator_id");
+
+            entity.Property(eio => eio.FieldName)
+                .HasColumnName("field_name")
+                .HasMaxLength(128)
+                .IsRequired();
+
+            entity.HasOne(eio => eio.EventIndicator)
+                .WithMany(ei => ei.Occurrences)
+                .HasForeignKey(eio => new
+                {
+                    eio.SecurityEventId,
+                    eio.IndicatorId
+                })
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

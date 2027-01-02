@@ -1,28 +1,23 @@
 namespace SentinelOps.Core.Entities;
 
 /// <summary>
-/// <para>Connects events to indicators through two foreign keys: SecurityEventId and IndicatorId.</para>
+/// <para> 
+/// The association connecting a particular SecurityEvent to a particular Indicator. 
+/// </para>
 /// 
-/// <para>Represents the many-to-many relationship between SecurityEvent and Indicator.
-/// 
-/// It does not need its own Guid Id (Primary Key) because it represets the unique
-/// association between a particular security event and a particular indicator.
-/// 
-/// Each association is uniquely identified by the combination of SecurityEventId 
-/// and IndicatorId. Using these two foreign keys as a composite primary key prevents
-/// the same indicator from being associated with the same security event more than once.</para>
+/// <oara> 
+/// This is a many-to-many relationship entity. Specifically, we have several events that 
+/// can be associated with several indicators, and vice versa. 
+/// </para>
 /// </summary>
-public class EventIndicator
+public class EventIndicator 
 {
-    // Using a composite primary key of SecurityEventId and IndicatorId to ensure uniqueness.
-    // Ensures the same indicator is not associated with the same security event multiple times.
     public Guid SecurityEventId { get; set; }
-
     public Guid IndicatorId { get; set; }
 
-    public string FieldName { get; set; } = string.Empty;
-
     public SecurityEvent SecurityEvent { get; set; } = null!;
-
     public Indicator Indicator { get; set; } = null!;
-}
+
+    public List<EventIndicatorOccurrence> Occurrences { get; set; }
+        = new List<EventIndicatorOccurrence>();
+} 

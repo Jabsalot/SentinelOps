@@ -179,17 +179,39 @@ namespace SentinelOps.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("indicator_id");
 
+                    b.HasKey("SecurityEventId", "IndicatorId");
+
+                    b.HasIndex("IndicatorId");
+
+                    b.ToTable("event_indicators", (string)null);
+                });
+
+            modelBuilder.Entity("SentinelOps.Core.Entities.EventIndicatorOccurrence", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
                     b.Property<string>("FieldName")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)")
                         .HasColumnName("field_name");
 
-                    b.HasKey("SecurityEventId", "IndicatorId");
+                    b.Property<Guid>("IndicatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("indicator_id");
 
-                    b.HasIndex("IndicatorId");
+                    b.Property<Guid>("SecurityEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("security_event_id");
 
-                    b.ToTable("event_indicators", (string)null);
+                    b.HasKey("Id");
+
+                    b.HasIndex("SecurityEventId", "IndicatorId");
+
+                    b.ToTable("event_indicator_occurrences", (string)null);
                 });
 
             modelBuilder.Entity("SentinelOps.Core.Entities.FindingEvent", b =>
@@ -443,6 +465,17 @@ namespace SentinelOps.Infrastructure.Persistence.Migrations
                     b.Navigation("SecurityEvent");
                 });
 
+            modelBuilder.Entity("SentinelOps.Core.Entities.EventIndicatorOccurrence", b =>
+                {
+                    b.HasOne("SentinelOps.Core.Entities.EventIndicator", "EventIndicator")
+                        .WithMany("Occurrences")
+                        .HasForeignKey("SecurityEventId", "IndicatorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("EventIndicator");
+                });
+
             modelBuilder.Entity("SentinelOps.Core.Entities.FindingEvent", b =>
                 {
                     b.HasOne("SentinelOps.Core.Entities.SecurityFinding", "SecurityFinding")
@@ -494,6 +527,11 @@ namespace SentinelOps.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("SentinelOps.Core.Entities.AwsScan", b =>
                 {
                     b.Navigation("ScanResources");
+                });
+
+            modelBuilder.Entity("SentinelOps.Core.Entities.EventIndicator", b =>
+                {
+                    b.Navigation("Occurrences");
                 });
 
             modelBuilder.Entity("SentinelOps.Core.Entities.Indicator", b =>

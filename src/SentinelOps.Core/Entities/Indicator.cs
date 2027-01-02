@@ -1,8 +1,10 @@
 namespace SentinelOps.Core.Entities;
 
 /// <summary>
-/// Stores unique indicators, such as IPs, domains, and hashes.
-/// This represents what we are investigating in the security events.
+/// A unique piece of threat intelligence extracted from an event.
+/// This represents a unique IOC (Indicator of Compromise) that has 
+/// been extracted from a security event.
+/// Example: extracting an IP address.
 /// </summary>
 public class Indicator
 {
@@ -12,8 +14,10 @@ public class Indicator
 
     public string Value { get; set; } = string.Empty;
 
+    // Earliest time SetinelOps ingested an event containing this indicator
     public DateTimeOffset FirstSeenAt { get; set; }
 
+    // Latest time SentinelOps ingested an event containing this indicator
     public DateTimeOffset LastSeenAt { get; set; }
 
     public ICollection<EventIndicator> EventIndicators { get; set; }

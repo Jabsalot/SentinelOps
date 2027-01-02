@@ -8,4 +8,7 @@
     <Project Path="src/SentinelOps.Infrastructure/SentinelOps.Infrastructure.csproj" />
     <Project Path="src/SentinelOps.ThreatIntel/SentinelOps.ThreatIntel.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SentinelOps.ThreatIntel.Tests/SentinelOps.ThreatIntel.Tests.csproj" />
+  </Folder>
 </Solution>
